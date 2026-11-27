@@ -4,7 +4,7 @@
 
 ## Incident Summary
 
-A controlled sequence of repeated SSH authentication attempts was generated from Kali Linux toward Ubuntu in a VMware host-only lab. The activity did not originate from the public internet.
+A controlled series of repeated SSH authentication attempts was sent from Kali Linux to Ubuntu in a VMware host-only lab. The activity originated within the lab, not from the public internet.
 
 ## Environment
 
@@ -20,31 +20,31 @@ A controlled sequence of repeated SSH authentication attempts was generated from
 
 | Time (WIB, 11 October 2026) | Event | Evidence |
 |---|---|---|
-| `13:41:06–13:41:08` | Ubuntu `/var/log/auth.log` recorded 8 `Failed password` lines from `192.168.82.130` for username `user` over a few seconds. | `source-ip-investigation.log`, screenshot `05-ubuntu-auth-log-failed-passwords.png` |
-| `13:41:07.779` | Wazuh Threat Hunting displayed rule `5763`, level `10`, for an SSH brute-force pattern. The event details identify agent `ubuntu-falen`, source IP `192.168.82.130`, username `user`, and MITRE ATT&CK `T1110`. The `full_log` of the alert is the fourth failed attempt (`13:41:06.530677`). | Screenshots `06-wazuh-bruteforce-alert.png` and `07-wazuh-alert-details.jpg` |
-| `13:41:07` | The Active Response log showed `firewall-drop` starting. Ubuntu firewall inspection showed `DROP` rules for source `192.168.82.130`. | Screenshot `08-active-response-firewall-drop.png` |
+| `13:41:06–13:41:08` | Ubuntu `/var/log/auth.log` recorded eight `Failed password` entries from `192.168.82.130` for username `user`. | `source-ip-investigation.log`, `05-ubuntu-auth-log-failed-passwords.png` |
+| `13:41:07.779` | Wazuh Threat Hunting displayed a level-10 alert under rule `5763` for an SSH brute-force pattern. The event identifies agent `ubuntu-falen`, source IP `192.168.82.130`, username `user`, and MITRE ATT&CK `T1110`. The alert's `full_log` points to the fourth failed attempt (`13:41:06.530677`). | `06-wazuh-bruteforce-alert.png`, `07-wazuh-alert-details.jpg` |
+| `13:41:07` | Active Response started `firewall-drop`. Ubuntu firewall inspection showed `DROP` rules for source IP `192.168.82.130`. | `08-active-response-firewall-drop.png` |
 | `13:43:04–13:43:07` | SSH logs recorded connections from the same source with `Timeout before authentication`. | `source-ip-investigation.log` |
-| `13:44:08` | The Active Response log recorded the `delete` command for `firewall-drop`, 181 seconds after the block was added (configured timeout: 180 seconds). | `active-responses-excerpt.log` |
-| At final endpoint verification | The endpoint showed no active block, while SSH and the Wazuh Agent remained active. Kali's `nc` screenshot separately reports TCP/22 as open. | `response-verification.txt`, `nc` output in screenshot `04-hydra-no-valid-password.png` |
+| `13:44:08` | Active Response recorded the `delete` command for `firewall-drop`, approximately 181 seconds after the block was added. The configured timeout was 180 seconds. | `active-responses-excerpt.log` |
+| Final endpoint verification | No active block remained. SSH and the Wazuh Agent were still active. A separate Kali screenshot shows TCP/22 as `open`. | `response-verification.txt`, `nc` output in `04-hydra-no-valid-password.png` |
 | After the simulation | Verification recorded `PasswordAuthentication no`, `MaxAuthTries 3`, active SSH, an active Wazuh Agent, and no active block for the source IP. | `response-verification.txt` |
 
-**Timestamp note:** This timeline uses the Ubuntu and Wazuh timestamps (WIB, UTC+7). The Kali VM runs on `America/New_York` (UTC-4), 11 hours behind WIB, so Hydra's displayed times (`02:40:52`-`02:42:34`) correspond to `13:40:52`-`13:42:34` WIB. The screenshot does not show when `nc` was run. The only later connection from the source in `auth.log` is at `13:44:26`, after the block was removed, which is consistent with the `nc` check but is not confirmed by the screenshot.
+**Timestamp note:** This timeline uses Ubuntu and Wazuh timestamps (WIB, UTC+7). The Kali VM uses `America/New_York` (UTC-4), 11 hours behind WIB. Hydra's displayed times (`02:40:52–02:42:34` on Kali) therefore correspond to `13:40:52–13:42:34 WIB`. The screenshot does not show when `nc` was run. The only later connection from that source in `auth.log` was recorded at `13:44:26`, after the block had been removed. This is consistent with the `nc` check, but the screenshot does not establish that they were the same connection.
 
 ## Investigation Findings
 
-- Source `192.168.82.130` is the Kali VM in this lab.
-- The targeted service was SSH on Ubuntu `192.168.82.129`, username `user` was tested with incorrect passwords.
-- Hydra displayed `0 valid password found`.
-- 8 `Failed password` lines are visible in the log excerpt for activity associated with rule `5763`. The alert was generated on the fourth one: `ossec.conf` on the agent collects both `/var/log/auth.log` and `journald`, so each event was counted twice toward the rule frequency of 8 (details in the incident report, Section 3).
-- No `Accepted password` or `Accepted publickey` event from the source was found in the reviewed excerpt for this attempt.
-- Final verification found no active source-IP block and showed SSH and the Wazuh Agent as active.
-- The reviewed artifacts do not show related privilege-escalation evidence, that conclusion is limited to the evidence and time window reviewed.
+- Source IP `192.168.82.130` belongs to the Kali VM in this lab.
+- The test targeted SSH on Ubuntu `192.168.82.129`, using username `user` with incorrect passwords.
+- Hydra reported `0 valid password found`.
+- The log excerpt contains eight `Failed password` entries associated with rule `5763`. The alert appeared on the fourth attempt because the agent collected both `/var/log/auth.log` and `journald`. Each event was therefore counted twice toward the rule frequency of 8. See Section 3 of the incident report for details.
+- No `Accepted password` or `Accepted publickey` event from that source was found in the reviewed excerpt.
+- Final verification found no active source-IP block; SSH and the Wazuh Agent remained active.
+- The reviewed artifacts show no related privilege-escalation evidence. This conclusion is limited to the available evidence and time window.
 
 ## Initial Attempt and Configuration Restoration
 
-The initial attempt before the main simulation left one `Failed password` line in `attempt1-throttled-auth.log` and did not trigger rule `5763`. Lab notes indicate that OpenSSH controls (`MaxAuthTries` and `PerSourcePenalties`) limited failures during the initial attempt. The controls were temporarily relaxed for the controlled detection simulation and restored afterward.
+The initial attempt, before the main simulation, left one `Failed password` entry in `attempt1-throttled-auth.log` and did not trigger rule `5763`. Lab notes indicate that OpenSSH controls (`MaxAuthTries` and `PerSourcePenalties`) limited the number of failures during that attempt.
 
-Final verification records:
+Both controls were temporarily relaxed for the controlled detection simulation and then restored to the hardened configuration. Final verification recorded:
 
 ```text
 SSH: active
@@ -54,7 +54,8 @@ maxauthtries 3
 ACTIVE RESPONSE BLOCK: No active block
 ```
 
+The saved `PerSourcePenalties` value also shows that the setting was restored to the hardened configuration used by the system.
+
 ## Response Flow
 
-**SSH failures → Wazuh rule 5763 → Active Response `firewall-drop` → temporary source-IP block → endpoint recovery verification → restore hardened SSH configuration.**
-
+**SSH failures → Wazuh rule 5763 → Active Response `firewall-drop` → temporary source-IP block → timeout and recovery verification → restore hardened SSH configuration.**

@@ -1,50 +1,50 @@
-# Incident Timeline - SSH Brute-Force Detection and Response
+# Incident Timeline — SSH Brute-Force Detection and Response
 
-**Language:** Bahasa Indonesia | [English Version](incident-timeline.md)
+**Bahasa:** Indonesia | [English Version](incident-timeline.md)
 
-## Incident Summary
+## Ringkasan Insiden
 
-Simulasi terkontrol berupa serangkaian percobaan berulang autentikasi SSH dari Kali Linux ke layanan SSH pada Ubuntu. Aktivitas berasal dari jaringan lab VMware host-only dan bukan serangan nyata dari internet.
+Simulasi terkontrol dilakukan dengan mengirimkan percobaan autentikasi SSH berulang dari Kali Linux ke Ubuntu dalam lab VMware host-only. Aktivitas ini berasal dari jaringan lab, bukan dari internet publik.
 
 ## Environment
 
-- Attacker / simulation source: Kali Linux - `192.168.82.130`
-- Target endpoint: Ubuntu (`Falen-Vmware`) - `192.168.82.129`
-- Monitoring platform: Wazuh self-hosted - `192.168.82.131`
+- Simulation source: Kali Linux — `192.168.82.130`
+- Target endpoint: Ubuntu (`Falen-Vmware`) — `192.168.82.129`
+- Monitoring platform: Wazuh self-hosted — `192.168.82.131`
 - Agent: `ubuntu-falen` (ID `001`)
-- Targeted username: `user`
+- Target username: `user`
 - Monitored service: SSH
-- Timezone for Ubuntu log timestamps: WIB (`+07:00`)
+- Timestamp Ubuntu/Wazuh: WIB (`+07:00`)
 
 ## Timeline
 
 | Waktu (WIB, 11 Oktober 2026) | Kejadian | Evidence |
 |---|---|---|
-| `13:41:06-13:41:08` | Ubuntu `/var/log/auth.log` mencatat 8 baris `Failed password` dari `192.168.82.130` untuk akun `user` dalam rentang beberapa detik. | `source-ip-investigation.log`, screenshot `05-ubuntu-auth-log-failed-passwords.png` |
-| `13:41:07.779` | Wazuh Threat Hunting menampilkan alert rule `5763`, level `10`, dengan deskripsi SSH brute-force dan detail event menunjukkan agent `ubuntu-falen`, source IP `192.168.82.130`, username `user`, dan MITRE ATT&CK `T1110`. Alert ini dihasilkan pada percobaan gagal ke-4; `full_log` alert adalah baris `13:41:06.530677`. | Screenshot `06-wazuh-bruteforce-alert.png` dan `07-wazuh-alert-details.jpg` |
-| `13:41:07` | Log Active Response memperlihatkan `firewall-drop` mulai dijalankan. Pemeriksaan firewall Ubuntu menunjukkan aturan `DROP` untuk source `192.168.82.130`. | Screenshot `08-active-response-firewall-drop.png` |
-| `13:43:04-13:43:07` | Log SSH mencatat koneksi dari source yang sama mengalami `Timeout before authentication`. | `source-ip-investigation.log` |
-| `13:44:08` | Log Active Response mencatat perintah `delete` untuk `firewall-drop`, 181 detik setelah block dipasang (timeout terkonfigurasi: 180 detik). | `active-responses-excerpt.log` |
-| Setelah jangka timeout Active Response | Pemeriksaan akhir menunjukkan tidak ada lagi aturan block aktif dan SSH tetap aktif. Screenshot terminal Kali juga memuat output `nc` yang melaporkan TCP/22 open. | `response-verification.txt`, screenshot `04-hydra-no-valid-password.png` (screenshot ini juga memuat output `nc`) |
-| Setelah simulasi | Verifikasi akhir menunjukkan SSH aktif, Wazuh agent aktif, `PasswordAuthentication no`, `MaxAuthTries 3`, dan tidak ada active block untuk source IP. | `response-verification.txt` |
+| `13:41:06–13:41:08` | `/var/log/auth.log` di Ubuntu mencatat delapan baris `Failed password` dari `192.168.82.130` untuk username `user`. | `source-ip-investigation.log`, `05-ubuntu-auth-log-failed-passwords.png` |
+| `13:41:07.779` | Wazuh Threat Hunting menampilkan alert rule `5763`, level `10`, untuk pola SSH brute-force. Detail event mencantumkan agent `ubuntu-falen`, source IP `192.168.82.130`, username `user`, dan MITRE ATT&CK `T1110`. `full_log` pada alert merujuk ke percobaan gagal keempat (`13:41:06.530677`). | `06-wazuh-bruteforce-alert.png`, `07-wazuh-alert-details.jpg` |
+| `13:41:07` | Active Response mulai menjalankan `firewall-drop`. Pemeriksaan firewall Ubuntu menunjukkan aturan `DROP` untuk source IP `192.168.82.130`. | `08-active-response-firewall-drop.png` |
+| `13:43:04–13:43:07` | SSH log mencatat koneksi dari source yang sama dengan status `Timeout before authentication`. | `source-ip-investigation.log` |
+| `13:44:08` | Active Response mencatat perintah `delete` untuk `firewall-drop`, sekitar 181 detik setelah block dipasang. Timeout yang dikonfigurasi adalah 180 detik. | `active-responses-excerpt.log` |
+| Pemeriksaan endpoint akhir | Tidak ada active block. SSH dan Wazuh Agent tetap aktif. Screenshot Kali secara terpisah menunjukkan TCP/22 berstatus `open`. | `response-verification.txt`, output `nc` pada `04-hydra-no-valid-password.png` |
+| Setelah simulasi | Verifikasi mencatat `PasswordAuthentication no`, `MaxAuthTries 3`, SSH aktif, Wazuh Agent aktif, dan tidak ada active block untuk source IP tersebut. | `response-verification.txt` |
 
-**Catatan timestamp:** Timeline ini menggunakan timestamp Ubuntu dan Wazuh (WIB, UTC+7). VM Kali memakai `America/New_York` (UTC-4), 11 jam di belakang WIB, sehingga waktu Hydra (`02:40:52`-`02:42:34`) setara `13:40:52`-`13:42:34` WIB. Screenshot tidak menampilkan waktu `nc` dijalankan. Satu-satunya koneksi lanjutan dari source di `auth.log` terjadi pada `13:44:26`, setelah block dicabut, yang konsisten dengan pemeriksaan `nc` tetapi tidak dikonfirmasi oleh screenshot.
+**Catatan timestamp:** Timeline menggunakan timestamp Ubuntu dan Wazuh (WIB, UTC+7). VM Kali menggunakan `America/New_York` (UTC-4), 11 jam di belakang WIB. Karena itu, waktu Hydra (`02:40:52–02:42:34` di Kali) setara dengan `13:40:52–13:42:34 WIB`. Screenshot tidak menampilkan waktu saat `nc` dijalankan. Satu-satunya koneksi lanjutan dari source tersebut di `auth.log` tercatat pada `13:44:26`, setelah block dicabut. Waktu ini konsisten dengan pemeriksaan `nc`, tetapi screenshot tidak membuktikan bahwa keduanya merupakan koneksi yang sama.
 
-## Investigation Findings
+## Temuan Investigasi
 
-- Source IP `192.168.82.130` sesuai dengan Kali Linux pada lab yang sama.
-- Target layanan adalah SSH pada Ubuntu `192.168.82.129`, akun yang diuji adalah `user` dengan kata sandi yang salah.
-- Screenshot output Hydra menunjukkan `0 valid password found`.
-- 8 baris `Failed password` terlihat dalam log untuk aktivitas yang berkaitan dengan deteksi rule `5763`. Alert dihasilkan pada baris yang ke-4: `ossec.conf` pada agent mengumpulkan `/var/log/auth.log` dan `journald` sekaligus, sehingga setiap event dihitung dua kali terhadap frekuensi rule 8 (detail pada laporan insiden, Section 3).
-- Tidak ditemukan `Accepted password` atau `Accepted publickey` dari source `192.168.82.130` pada potongan log investigasi untuk percobaan ini.
-- Pemeriksaan akhir tidak menunjukkan koneksi block aktif, SSH dan Wazuh agent tetap aktif.
-- File verifikasi dan artefak yang dikumpulkan tidak menunjukkan bukti privilege escalation yang terkait dengan simulasi. Kesimpulan ini dibatasi pada artefak dan rentang waktu yang diperiksa.
+- Source IP `192.168.82.130` merupakan Kali VM di lab ini.
+- Target pengujian adalah layanan SSH pada Ubuntu `192.168.82.129`, dengan username `user` dan password yang salah.
+- Hydra menampilkan `0 valid password found`.
+- Log memuat delapan baris `Failed password` yang terkait dengan deteksi rule `5763`. Alert muncul pada percobaan keempat karena konfigurasi agent mengumpulkan `/var/log/auth.log` dan `journald` sekaligus. Akibatnya, setiap event terhitung dua kali terhadap frequency rule sebesar 8. Penjelasan lengkap tersedia pada Section 3 laporan insiden.
+- Tidak ditemukan event `Accepted password` atau `Accepted publickey` dari source tersebut pada potongan log yang diperiksa.
+- Verifikasi akhir tidak menemukan active source-IP block; SSH dan Wazuh Agent tetap aktif.
+- Artefak yang diperiksa tidak menunjukkan bukti privilege escalation terkait simulasi. Kesimpulan ini terbatas pada evidence dan rentang waktu yang tersedia.
 
-## Initial Attempt and Configuration Restoration
+## Percobaan Awal dan Pemulihan Konfigurasi
 
-Percobaan awal sebelum simulasi utama hanya menyisakan satu baris `Failed password` pada file `attempt1-throttled-auth.log` dan tidak menghasilkan alert rule `5763`. Hal ini terjadi karena pembatasan OpenSSH (`MaxAuthTries` dan `PerSourcePenalties`) yang membatasi jumlah kegagalan pada percobaan awal. Kedua pembatas dilonggarkan sementara untuk simulasi deteksi terkontrol, kemudian dikembalikan.
+Percobaan awal sebelum simulasi utama hanya menghasilkan satu baris `Failed password` pada `attempt1-throttled-auth.log` dan tidak memicu rule `5763`. Catatan lab menunjukkan bahwa kontrol OpenSSH (`MaxAuthTries` dan `PerSourcePenalties`) membatasi jumlah kegagalan pada percobaan tersebut.
 
-Verifikasi akhir:
+Kedua kontrol dilonggarkan sementara untuk simulasi deteksi terkontrol, lalu dikembalikan ke konfigurasi hardening. Verifikasi akhir mencatat:
 
 ```text
 SSH: active
@@ -54,9 +54,8 @@ maxauthtries 3
 ACTIVE RESPONSE BLOCK: No active block
 ```
 
-Nilai `PerSourcePenalties` yang tercatat pada file verifikasi juga telah kembali ke nilai hardening yang digunakan pada sistem.
+Nilai `PerSourcePenalties` pada file verifikasi juga menunjukkan bahwa parameter tersebut telah dikembalikan ke konfigurasi hardening yang digunakan.
 
-## Response Flow
+## Alur Respons
 
-**SSH failures → Wazuh rule 5763 → Active Response `firewall-drop` → temporary source-IP block → timeout/recovery verification → restore hardened SSH configuration.**
-
+**SSH failures → Wazuh rule 5763 → Active Response `firewall-drop` → temporary source-IP block → timeout and recovery verification → restore hardened SSH configuration.**
